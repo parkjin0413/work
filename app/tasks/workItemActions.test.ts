@@ -10,6 +10,7 @@ const { requireAdminMock, storeMock, revalidatePathMock } = vi.hoisted(() => ({
     deleteWorkItem: vi.fn(),
     reorderWorkItems: vi.fn(),
     searchWorkItems: vi.fn(),
+    setWorkItemsStatus: vi.fn(),
   },
   revalidatePathMock: vi.fn(),
 }));
@@ -25,6 +26,7 @@ import {
   moveWorkItemsAction,
   reorderWorkItemsAction,
   searchWorkItemsAction,
+  setWorkItemsStatusAction,
   updateWorkItemAction,
 } from "./workItemActions";
 
@@ -88,6 +90,22 @@ describe("moveWorkItemsAction / deleteWorkItemAction", () => {
   it("항목을 삭제한다", async () => {
     await deleteWorkItemAction("n1");
     expect(storeMock.deleteWorkItem).toHaveBeenCalledWith("n1");
+  });
+});
+
+describe("setWorkItemsStatusAction", () => {
+  it("여러 항목의 상태를 한 번에 바꾼다", async () => {
+    await setWorkItemsStatusAction(["a", "b"], "done");
+    expect(storeMock.setWorkItemsStatus).toHaveBeenCalledWith(["a", "b"], "done");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/tasks");
+  });
+
+  it("빈 목록, 잘못된 상태, 로그인 실패는 거부한다", async () => {
+    await expect(setWorkItemsStatusAction([], "done")).rejects.toThrow();
+    await expect(setWorkItemsStatusAction(["a"], "later" as never)).rejects.toThrow("상태가 올바르지 않습니다.");
+    requireAdminMock.mockRejectedValue(new Error("unauthorized"));
+    await expect(setWorkItemsStatusAction(["a"], "done")).rejects.toThrow("unauthorized");
+    expect(storeMock.setWorkItemsStatus).not.toHaveBeenCalled();
   });
 });
 

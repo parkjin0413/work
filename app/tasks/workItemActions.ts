@@ -9,6 +9,7 @@ import {
   moveWorkItems,
   reorderWorkItems,
   searchWorkItems,
+  setWorkItemsStatus,
   updateWorkItem,
   type WorkItem,
   type WorkItemPatch,
@@ -105,6 +106,16 @@ export async function moveWorkItemsAction(ids: string[], date: string): Promise<
   assertDate(date);
 
   await moveWorkItems(ids, date);
+  revalidatePath("/tasks");
+}
+
+/** 하루·한 주의 항목을 한 번에 완료하거나, 방금 한 일괄 완료를 되돌린다. */
+export async function setWorkItemsStatusAction(ids: string[], status: WorkItemStatus): Promise<void> {
+  await requireAdmin();
+  assertStatus(status);
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200) throw new Error("상태를 바꿀 수 없습니다.");
+
+  await setWorkItemsStatus(ids, status);
   revalidatePath("/tasks");
 }
 

@@ -172,6 +172,17 @@ export async function updateWorkItem(id: string, patch: WorkItemPatch): Promise<
   }
 }
 
+/** 여러 항목의 상태를 한 번에 바꾼다 (모두 완료 / 되돌리기). */
+export async function setWorkItemsStatus(ids: string[], status: WorkItemStatus): Promise<void> {
+  if (ids.length === 0) return;
+  const supabase = createSupabaseServiceClient();
+  const { error } = await supabase.from("task_notes").update({ status }).in("id", ids);
+
+  if (error) {
+    throw new Error(`업무 상태 변경 실패: ${error.message}`);
+  }
+}
+
 /** 여러 항목을 한 날짜로 옮긴다 (못 한 계획 넘기기). */
 export async function moveWorkItems(ids: string[], date: string): Promise<void> {
   if (ids.length === 0) return;

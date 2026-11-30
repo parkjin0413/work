@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CalendarCheck,
   Check,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
@@ -50,6 +51,7 @@ import {
   deleteWorkItemAction,
   moveWorkItemsAction,
   reorderWorkItemsAction,
+  setWorkItemsStatusAction,
   updateWorkItemAction,
 } from "./workItemActions";
 
@@ -98,6 +100,15 @@ export function WeekPlanner({
   // 보기 촘촘함: 빈 칸 높이와 항목 줄 간격을 줄인다. 이 브라우저에만 기억한다.
   const [dense, setDense] = useState(false);
 
+  // 방금 "모두 완료"한 항목 (잠깐 보이는 되돌리기용)
+  const [lastBulk, setLastBulk] = useState<{ label: string; ids: string[] } | null>(null);
+
+  useEffect(() => {
+    if (!lastBulk) return;
+    const timer = setTimeout(() => setLastBulk(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [lastBulk]);
+  useEffect(() => setLastBulk(null), [weekStart]);
   useEffect(() => setItems(serverItems), [serverItems]);
   useEffect(() => setOverdue(serverOverdue), [serverOverdue]);
   useEffect(() => {
@@ -243,6 +254,24 @@ export function WeekPlanner({
     );
   }
 
+  /** 하루·한 주를 한 번에 완료하거나 되돌린다. */
+  function setStatusMany(ids: string[], next: WorkItemStatus, label: string) {
+    const previous: WorkItemStatus = next === "done" ? "planned" : "done";
+    const idSet = new Set(ids);
+    const apply = (status: WorkItemStatus) =>
+      setItems((prev) => prev.map((i) => (idSet.has(i.id) ? { ...i, status } : i)));
+    apply(next);
+    setLastBulk(next === "done" ? { label, ids } : null);
+    void run(
+      () => setWorkItemsStatusAction(ids, next),
+      () => {
+        apply(previous);
+        setLastBulk(null);
+      },
+      "상태 변경에 실패했습니다.",
+    );
+  }
+
   function saveItem(item: WorkItem, edit: { body: string; date: string; projectId: string | null }) {
     const before = items;
     // 체크한 항목을 다음 주 이후로 옮기면 다시 계획으로 (그 주가 되면 체크한다)
@@ -376,6 +405,12 @@ export function WeekPlanner({
     onAdd: addItem,
     onAddMany: addItems,
     onToggle: toggleItem,
+    onCompleteAll: (targets, label) =>
+      setStatusMany(
+        targets.map((i) => i.id),
+        "done",
+        label,
+      ),
     onSave: saveItem,
     onDelete: deleteItem,
     onMoveToToday: (item) => moveItems([item], todayISO),
@@ -537,6 +572,24 @@ export function WeekPlanner({
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {lastBulk ? (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-30 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-surface px-4 py-2 text-ui-body text-foreground shadow-lg"
+        >
+          <span>
+            {lastBulk.label} {lastBulk.ids.length}건 완료
+          </span>
+          <button
+            type="button"
+            onClick={() => setStatusMany(lastBulk.ids, "planned", lastBulk.label)}
+            className="shrink-0 font-semibold text-accent hover:underline"
+          >
+            되돌리기
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -547,6 +600,8 @@ type DayHandlers = {
   onAdd: (input: NewItem) => void;
   onAddMany: (input: Omit<NewItem, "body" | "scheduleId"> & { bodies: string[] }) => void;
   onToggle: (item: WorkItem) => void;
+  /** 여러 항목을 한 번에 완료 (label 은 되돌리기 안내에 쓰는 이름) */
+  onCompleteAll: (targets: WorkItem[], label: string) => void;
   /** 이 날짜까지만 체크할 수 있다 (이번 주 일요일) */
   checkableUntil: string;
   onSave: (item: WorkItem, patch: { body: string; date: string; projectId: string | null }) => void;
@@ -557,6 +612,9 @@ type DayHandlers = {
   /** 촘촘하게 보기 */
   dense: boolean;
 };
+
+/** "모두 완료" 뒤 되돌리기를 보여주는 시간 */
+const UNDO_MS = 8000;
 
 const DENSITY_KEY = "tasks-density";
 
@@ -580,6 +638,36 @@ const GRID_COLS: Record<number, string> = {
   6: "lg:grid-cols-6",
   7: "lg:grid-cols-7",
 };
+
+/** 남은 항목을 한 번에 완료하는 버튼. 저장 중인 항목과 다음 주 이후 계획은 빼고, 남은 게 없으면 숨긴다. */
+function CompleteAllButton({
+  items,
+  label,
+  text,
+  handlers,
+}: {
+  items: WorkItem[];
+  label: string;
+  text: string;
+  handlers: DayHandlers;
+}) {
+  const pending = items.filter(
+    (i) => i.status === "planned" && i.date <= handlers.checkableUntil && !i.id.startsWith("tmp-"),
+  );
+  if (pending.length === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => handlers.onCompleteAll(pending, label)}
+      aria-label={`${label} 업무 모두 완료`}
+      title={`${label} 남은 업무 ${pending.length}건 모두 완료`}
+      className="ml-auto inline-flex shrink-0 items-center gap-1 self-center whitespace-nowrap rounded-md border border-border px-1.5 text-ui-meta text-muted hover:border-accent hover:text-accent"
+    >
+      <CheckCheck className="h-3 w-3" aria-hidden="true" />
+      {text}
+    </button>
+  );
+}
 
 function WeekGrid({
   label,
@@ -621,6 +709,12 @@ function WeekGrid({
         <span className="text-ui-meta text-muted">
           완료 {doneCount} · 계획 {plannedCount}
         </span>
+        <CompleteAllButton
+          items={items.filter((i) => dates.includes(i.date))}
+          label={`${formatMonthDayWeekday(dates[0])} ~ ${formatMonthDayWeekday(dates[6])}`}
+          text="한 주 모두 완료"
+          handlers={handlers}
+        />
       </div>
       <div role="tablist" aria-label={`${label} 요일`} className="mb-2 flex gap-1 overflow-x-auto sm:hidden">
         {visible.map((date) => {
@@ -714,6 +808,7 @@ function DayColumn({
         {holidayNames.length > 0 ? (
           <span className="truncate text-ui-meta text-red-500">{holidayNames.join(" · ")}</span>
         ) : null}
+        <CompleteAllButton items={items} label={formatMonthDayWeekday(date)} text="모두 완료" handlers={handlers} />
       </div>
 
       {schedules.length > 0 ? (

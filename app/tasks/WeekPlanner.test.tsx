@@ -10,6 +10,7 @@ const actions = vi.hoisted(() => ({
   moveWorkItemsAction: vi.fn(),
   deleteWorkItemAction: vi.fn(),
   reorderWorkItemsAction: vi.fn(),
+  setWorkItemsStatusAction: vi.fn(),
 }));
 vi.mock("./workItemActions", () => actions);
 
@@ -103,5 +104,59 @@ describe("WeekPlanner 체크 규칙", () => {
     expect(screen.getByRole("button", { name: "이번 주 목요일 일 완료" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "다음 주 월요일 일 완료" })).not.toBeInTheDocument();
     expect(screen.getByText("다음 주 월요일 일")).toBeInTheDocument();
+  });
+
+  function renderWeek() {
+    Object.values(actions).forEach((fn) => fn.mockReset().mockResolvedValue(undefined));
+    render(
+      <WeekPlanner
+        weekStart="2026-11-09"
+        currentWeekStart="2026-11-09"
+        todayISO="2026-11-09"
+        items={[
+          planned("a", "2026-11-09", "월요일 일"),
+          planned("b", "2026-11-12", "목요일 일 1"),
+          planned("c", "2026-11-12", "목요일 일 2"),
+          { ...planned("d", "2026-11-12", "이미 한 일"), status: "done" as const },
+          planned("e", "2026-11-16", "다음 주 일"),
+        ]}
+        overdue={[]}
+        schedules={[]}
+        holidays={{}}
+        projects={[]}
+      />
+    );
+  }
+
+  it("아직 오지 않은 요일도 하루치를 한 번에 완료하고, 되돌리면 방금 바꾼 것만 돌아간다", () => {
+    renderWeek();
+
+    fireEvent.click(screen.getByRole("button", { name: "11월 12일 (목) 업무 모두 완료" }));
+    expect(actions.setWorkItemsStatusAction).toHaveBeenCalledWith(["b", "c"], "done");
+    expect(screen.getByRole("button", { name: "목요일 일 1 완료 취소" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "11월 12일 (목) 업무 모두 완료" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+    expect(actions.setWorkItemsStatusAction).toHaveBeenLastCalledWith(["b", "c"], "planned");
+    expect(screen.getByRole("button", { name: "이미 한 일 완료 취소" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "되돌리기" })).not.toBeInTheDocument();
+  });
+
+  it("한 주 모두 완료는 이번 주만 바꾸고, 다음 주 계획에는 버튼이 없다", () => {
+    renderWeek();
+
+    fireEvent.click(screen.getByRole("button", { name: "11월 9일 (월) ~ 11월 15일 (일) 업무 모두 완료" }));
+    expect(actions.setWorkItemsStatusAction).toHaveBeenCalledWith(["a", "b", "c"], "done");
+    expect(screen.queryByRole("button", { name: /모두 완료/ })).not.toBeInTheDocument();
+  });
+
+  it("일괄 저장에 실패하면 체크를 되돌린다", async () => {
+    renderWeek();
+    actions.setWorkItemsStatusAction.mockRejectedValue(new Error("저장 실패"));
+
+    fireEvent.click(screen.getByRole("button", { name: "11월 12일 (목) 업무 모두 완료" }));
+    expect(await screen.findByText("저장 실패")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "목요일 일 1 완료" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "되돌리기" })).not.toBeInTheDocument();
   });
 });

@@ -4,7 +4,10 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { isPlainShortcut } from "@/lib/ui/keyboard";
 import { daysBetweenISO } from "@/lib/tasks/week";
 import { reorderPinnedAction, setSitePinnedAction } from "./pinActions";
-import { groupWeight, splitIntoColumns } from "@/lib/sites/columns";
+import { COLLAPSED_GROUP_WEIGHT, groupWeight, splitIntoColumns } from "@/lib/sites/columns";
+import { ActionMenu, type ActionMenuItem } from "@/components/ActionMenu";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { SECTION_BUTTON_CLASS, SectionHeader } from "@/components/layout/SectionHeader";
 import {
   DndContext,
   DragOverlay,
@@ -28,7 +31,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
-import { GripVertical, KeyRound, Pencil, Pin, PinOff, Plus, Search, Star, Trash2 } from "lucide-react";
+import { ChevronDown, GripVertical, KeyRound, Pencil, Pin, PinOff, Plus, Search, Star, Trash2 } from "lucide-react";
 import {
   buildGroups,
   displayUrl,
@@ -76,8 +79,8 @@ const CATEGORY_ACTIONS = {
 type DragHandleProps = { attributes: DraggableAttributes; listeners: SyntheticListenerMap | undefined };
 
 const ZONES = [
-  { source: "account" as const, label: "계정", Icon: KeyRound, iconClass: "text-accent" },
-  { source: "favorite" as const, label: "즐겨찾기", Icon: Star, iconClass: "text-accent" },
+  { source: "account" as const, label: "계정", Icon: KeyRound },
+  { source: "favorite" as const, label: "즐겨찾기", Icon: Star },
 ];
 
 /** 누르면 복사하고 1.5초간 체크 표시 */
@@ -100,6 +103,68 @@ function useCopy() {
 /** 오늘 날짜 (비밀번호 변경일 경과 계산용). 서버에서 받은 값을 써서 화면이 서버·브라우저에서 같게 그려진다. */
 const TodayContext = createContext<string>("");
 
+/**
+ * 분류 카드 접기. 이 브라우저에만 기억하고, 검색 중에는 결과가 보이게 모두 펼친다.
+ * PC는 처음에 모두 펼쳐 두고 "접은 것"을, 휴대폰은 처음에 모두 접어 두고 "펼친 것"을 기억한다
+ * (휴대폰에서 71개 항목이 다 펼쳐지면 화면 10장 넘게 길어진다).
+ */
+const COLLAPSE_KEY = "sites-collapsed";
+const MOBILE_EXPAND_KEY = "sites-expanded-mobile";
+const MOBILE_QUERY = "(max-width: 639px)";
+type CollapseState = { isCollapsed: (key: string) => boolean; toggle: (key: string) => void };
+const CollapseContext = createContext<CollapseState>({ isCollapsed: () => false, toggle: () => {} });
+
+function readKeys(storageKey: string): Set<string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    if (Array.isArray(saved)) return new Set(saved.filter((k): k is string => typeof k === "string"));
+  } catch {}
+  return new Set();
+}
+
+function writeKeys(storageKey: string, keys: Set<string>) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(Array.from(keys)));
+  } catch {}
+}
+
+function useCollapseState(searching: boolean): CollapseState {
+  const [isMobile, setIsMobile] = useState(false);
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => new Set());
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+  // 분류 카드는 단 수를 재기 전까지 숨겨져 있으므로(ZoneGroups), 첫 화면에서 펼쳤다 접히는 깜빡임은 보이지 않는다.
+  useIsomorphicLayoutEffect(() => {
+    const list = window.matchMedia(MOBILE_QUERY);
+    const update = () => setIsMobile(list.matches);
+    update();
+    setCollapsedKeys(readKeys(COLLAPSE_KEY));
+    setExpandedKeys(readKeys(MOBILE_EXPAND_KEY));
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, []);
+  return useMemo(() => {
+    const keys = isMobile ? expandedKeys : collapsedKeys;
+    const setKeys = isMobile ? setExpandedKeys : setCollapsedKeys;
+    const storageKey = isMobile ? MOBILE_EXPAND_KEY : COLLAPSE_KEY;
+    return {
+      isCollapsed: (key: string) => !searching && (isMobile ? !keys.has(key) : keys.has(key)),
+      toggle: (key: string) =>
+        setKeys((prev) => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          writeKeys(storageKey, next);
+          return next;
+        }),
+    };
+  }, [isMobile, expandedKeys, collapsedKeys, searching]);
+}
+
+/** 분류 카드를 구분하는 키 (계정·즐겨찾기 영역별) */
+function groupKey(source: Source, group: SiteGroup): string {
+  return `${source}:${group.categoryId ?? group.name}`;
+}
+
 export function SitesPreview({
   items,
   categories,
@@ -112,6 +177,7 @@ export function SitesPreview({
   const [query, setQuery] = useState("");
   const { copied, copy } = useCopy();
   const searching = !!query.trim();
+  const collapse = useCollapseState(searching);
   const searchRef = useRef<HTMLInputElement>(null);
   // 고정 순서: 옮긴 적 있는 것(pinOrder)부터, 없는 것은 고정한 대로 뒤에
   const pinned = useMemo(
@@ -155,75 +221,69 @@ export function SitesPreview({
 
   return (
     <TodayContext.Provider value={todayISO}>
-    <div className="mt-4 flex flex-col gap-5">
-      <label className="relative max-w-md">
-        <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          ref={searchRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setQuery("");
-              e.currentTarget.blur();
-            }
-          }}
-          placeholder="이름·주소·아이디·메모 검색"
-          aria-label="검색"
-          aria-keyshortcuts="/"
-          className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-9 text-[0.75rem] text-foreground shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-shadow placeholder:text-muted focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15"
-        />
-        <kbd
-          aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-bg px-1.5 font-sans text-[0.6rem] text-muted sm:block"
-        >
-          /
-        </kbd>
-      </label>
-
-      {resultCount === 0 ? <p className="py-8 text-center text-[0.75rem] text-muted">검색 결과가 없습니다.</p> : null}
-
-      {/* 고정: 자주 쓰는 계정·즐겨찾기를 맨 위에 모아 둔다 (각 항목의 핀 버튼으로 올리고 내림) */}
-      {!searching && pinned.length > 0 ? (
-        <section aria-label="고정" className="flex flex-col gap-2.5">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10">
-              <Pin size={17} className="text-accent" />
-            </span>
-            고정
-            <span className="text-[0.75rem] font-normal text-muted">{pinned.length}</span>
-          </h2>
-          <PinnedGrid items={pinned} credentialChars={pinnedChars} copied={copied} onCopy={copy} />
-        </section>
-      ) : null}
-
-      {zones.map((zone) =>
-        searching && zone.groups.length === 0 ? null : (
-          <section key={zone.source} aria-label={zone.label} className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10">
-                  <zone.Icon size={17} className={zone.iconClass} />
-                </span>
-                {zone.label}
-                <span className="text-[0.75rem] font-normal text-muted">{zone.total}</span>
-              </h2>
-              <AddCategoryButton source={zone.source} />
-            </div>
-
-            {/* 분류 카드를 큰 화면에서 가로 4열로 흘려 담는다. 화면이 좁아지면 카드 폭이 약 300px 아래로 줄지 않게 열 수를 줄인다. */}
-            <ZoneGroups
-              groups={zone.groups}
-              categories={zone.categories}
-              source={zone.source}
-              canReorder={!searching}
-              copied={copied}
-              onCopy={copy}
+    <CollapseContext.Provider value={collapse}>
+      <PageHeader
+        title="어카운트"
+        actions={
+          <label className="relative w-full sm:w-80">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQuery("");
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder="이름·주소·아이디·메모 검색"
+              aria-label="검색"
+              aria-keyshortcuts="/"
+              className="w-full rounded-lg border border-border bg-surface py-1.5 pl-9 pr-9 text-sm text-foreground placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
+            <kbd
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-bg px-1.5 font-sans text-[0.6rem] text-muted sm:block"
+            >
+              /
+            </kbd>
+          </label>
+        }
+      />
+
+      <div className="mt-6 flex flex-col gap-8">
+        {resultCount === 0 ? <p className="py-8 text-center text-[0.75rem] text-muted">검색 결과가 없습니다.</p> : null}
+
+        {/* 고정: 자주 쓰는 계정·즐겨찾기를 맨 위에 모아 둔다 (각 항목의 ⋯ 메뉴로 올리고 내림) */}
+        {!searching && pinned.length > 0 ? (
+          <section aria-label="고정">
+            <SectionHeader icon={Pin} title="고정" count={pinned.length} />
+            <PinnedGrid items={pinned} credentialChars={pinnedChars} copied={copied} onCopy={copy} />
           </section>
-        )
-      )}
-    </div>
+        ) : null}
+
+        {zones.map((zone) =>
+          searching && zone.groups.length === 0 ? null : (
+            <section key={zone.source} aria-label={zone.label}>
+              <SectionHeader icon={zone.Icon} title={zone.label} count={zone.total}>
+                <AddCategoryButton source={zone.source} />
+              </SectionHeader>
+
+              {/* 분류 카드를 큰 화면에서 가로 4열로 흘려 담는다. 화면이 좁아지면 카드 폭이 약 300px 아래로 줄지 않게 열 수를 줄인다. */}
+              <ZoneGroups
+                groups={zone.groups}
+                categories={zone.categories}
+                source={zone.source}
+                canReorder={!searching}
+                copied={copied}
+                onCopy={copy}
+              />
+            </section>
+          )
+        )}
+      </div>
+    </CollapseContext.Provider>
     </TodayContext.Provider>
   );
 }
@@ -308,7 +368,7 @@ function SortablePinnedCard(props: {
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`min-w-0 overflow-hidden rounded-2xl border bg-surface pl-1 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_4px_14px_-6px_rgba(16,24,40,0.08)] ${
+      className={`min-w-0 rounded-2xl border bg-surface p-1 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_4px_14px_-6px_rgba(16,24,40,0.08)] ${
         isDragging ? "relative z-10 border-accent opacity-90 shadow-lg" : "border-border"
       }`}
     >
@@ -317,33 +377,80 @@ function SortablePinnedCard(props: {
   );
 }
 
-/** 맨 위 "고정"에 올리기·내리기 */
-function PinButton({ item }: { item: SiteItem }) {
+/**
+ * 항목 메뉴(⋯): 맨 위에 고정·해제 / 수정 / 삭제.
+ * 예전에는 아이콘 세 개가 이름 옆 자리를 늘 차지해 4열 화면에서 이름이 두 줄로 꺾였다.
+ */
+function RowMenu({
+  item,
+  onEdit,
+  onDelete,
+}: {
+  item: SiteItem;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
-  const label = item.pinned ? "고정 해제" : "맨 위에 고정";
+
+  async function togglePinned() {
+    setIsSaving(true);
+    try {
+      await setSitePinnedAction(item.source, item.rawId, !item.pinned);
+      router.refresh();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "고정을 바꾸지 못했습니다.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const items: ActionMenuItem[] = [
+    {
+      label: item.pinned ? "고정 해제" : "맨 위에 고정",
+      icon: item.pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />,
+      onSelect: togglePinned,
+      disabled: isSaving,
+    },
+  ];
+  if (onEdit) items.push({ label: "수정", icon: <Pencil size={14} aria-hidden="true" />, onSelect: onEdit });
+  if (onDelete) items.push({ label: "삭제", icon: <Trash2 size={14} aria-hidden="true" />, onSelect: onDelete, danger: true });
+
   return (
-    <button
-      type="button"
-      disabled={isSaving}
-      onClick={async () => {
-        setIsSaving(true);
-        try {
-          await setSitePinnedAction(item.source, item.rawId, !item.pinned);
-          router.refresh();
-        } catch (e) {
-          window.alert(e instanceof Error ? e.message : "고정을 바꾸지 못했습니다.");
-        } finally {
-          setIsSaving(false);
-        }
-      }}
-      aria-label={`${item.name} ${label}`}
-      aria-pressed={item.pinned ?? false}
-      title={label}
-      className={`rounded p-1 hover:bg-bg disabled:opacity-50 ${item.pinned ? "text-accent" : "text-muted hover:text-foreground"}`}
-    >
-      {item.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-    </button>
+    <ActionMenu
+      label={`${item.name} 메뉴`}
+      items={items}
+      align="left"
+      // PC: 마우스를 올리거나 메뉴가 열려 있을 때만 보인다. 터치 화면에서는 항상 보인다.
+      className="shrink-0 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:data-[open=true]:opacity-100"
+    />
+  );
+}
+
+/** 메모: 긴 메모(여러 줄 비밀번호 메모 등)는 두 줄까지만 보이고 "더보기"로 펼친다. */
+function Memo({ text, indent }: { text: string; indent: boolean }) {
+  const [open, setOpen] = useState(false);
+  const isLong = text.length > 70 || text.split("\n").length > 2;
+  return (
+    <div className={`mt-1.5 border-l-2 border-border pl-2.5 ${indent ? "ml-6" : ""}`}>
+      <p
+        className={`whitespace-pre-line break-words text-[0.725rem] leading-relaxed text-muted ${
+          isLong && !open ? "line-clamp-2" : ""
+        }`}
+      >
+        {text}
+      </p>
+      {isLong ? (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="text-[0.65rem] font-medium text-muted hover:text-accent"
+        >
+          {open ? "접기" : "더보기"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -356,7 +463,7 @@ function PasswordAge({ changedAt }: { changedAt: string }) {
   return (
     <p
       title={stale ? "비밀번호를 바꾼 지 오래됐습니다" : "비밀번호를 마지막으로 바꾼 날"}
-      className={`mt-0.5 px-1 text-[0.58rem] leading-4 ${stale ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted opacity-70"}`}
+      className={`mt-0.5 px-1 text-[0.58rem] leading-4 max-sm:col-span-2 ${stale ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted opacity-70"}`}
     >
       비번 변경 {changedAt.replace(/-/g, ".")}
       {stale ? ` · ${months}개월 지남` : ""}
@@ -453,7 +560,16 @@ function ZoneGroups({
 
   const measuredColumns = useColumnCount();
   const columnCount = measuredColumns ?? 1;
-  const columns = useMemo(() => splitIntoColumns(order.map(groupWeight), columnCount), [order, columnCount]);
+  const collapse = useContext(CollapseContext);
+  // 접힌 카드는 제목 줄 높이로 계산해 단을 다시 고르게 나눈다.
+  const columns = useMemo(
+    () =>
+      splitIntoColumns(
+        order.map((g) => (collapse.isCollapsed(groupKey(source, g)) ? COLLAPSED_GROUP_WEIGHT : groupWeight(g))),
+        columnCount,
+      ),
+    [order, columnCount, collapse, source],
+  );
 
   const cards = order.map((g) => {
     const props = {
@@ -544,6 +660,9 @@ function GroupCard({
   const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const collapse = useContext(CollapseContext);
+  const collapseKey = groupKey(source, group);
+  const collapsed = collapse.isCollapsed(collapseKey);
   // 드래그 중에는 화면 순서를 먼저 바꾸고, 저장에 실패하면 되돌린다.
   const [items, setItems] = useState(group.items);
   const [reorderError, setReorderError] = useState<string | null>(null);
@@ -625,10 +744,14 @@ function GroupCard({
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.05),0_4px_14px_-6px_rgba(16,24,40,0.08)] transition-shadow duration-200 ease-out hover:shadow-[0_2px_4px_rgba(16,24,40,0.05),0_14px_28px_-10px_rgba(16,24,40,0.16)] ${dragState === "over" ? "border-accent ring-2 ring-accent" : "border-border"} ${dragState === "dragging" ? "opacity-40" : ""}`}
+      className={`rounded-2xl border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.05),0_4px_14px_-6px_rgba(16,24,40,0.08)] transition-shadow duration-200 ease-out hover:shadow-[0_2px_4px_rgba(16,24,40,0.05),0_14px_28px_-10px_rgba(16,24,40,0.16)] ${dragState === "over" ? "border-accent ring-2 ring-accent" : "border-border"} ${dragState === "dragging" ? "opacity-40" : ""}`}
     >
-      {/* 제목 줄: 테마 포인트 색(12%)을 깔아 회색 바탕과 확실히 구분 */}
-      <div className="group/header flex items-center justify-between gap-2 border-b border-accent/25 bg-accent/[0.12] px-4 py-3 text-foreground">
+      {/* 제목 줄: 색 면 없이 얇은 선으로만 구분. 제목을 누르면 카드를 접고 편다 */}
+      <div
+        className={`group/header flex items-center justify-between gap-2 px-3 py-2 text-foreground ${
+          collapsed ? "" : "border-b border-border"
+        }`}
+      >
         {isRenaming ? (
           <NameInput
             initial={group.name}
@@ -640,57 +763,64 @@ function GroupCard({
             }}
           />
         ) : (
-        <h3 className="flex min-w-0 items-center gap-1 text-base font-bold">
+        <h3 className="flex min-w-0 items-center gap-0.5 text-base font-semibold">
           {headerHandle ? (
             <button
               type="button"
               aria-label={`${group.name} 분류 순서 변경`}
               title="끌어서 분류 순서 변경"
-              className="-ml-1.5 cursor-grab touch-none rounded p-0.5 opacity-40 hover:bg-surface hover:opacity-100 active:cursor-grabbing sm:opacity-0 sm:group-hover/header:opacity-60"
+              className="-ml-1 cursor-grab touch-none rounded p-0.5 text-muted opacity-40 hover:bg-bg hover:opacity-100 active:cursor-grabbing sm:opacity-0 sm:group-hover/header:opacity-60"
               {...headerHandle.attributes}
               {...headerHandle.listeners}
             >
               <GripVertical size={16} />
             </button>
           ) : null}
-          <span className="truncate">{group.name}</span>
-          <span className="ml-0.5 text-sm font-medium opacity-60">{group.items.length}</span>
+          <button
+            type="button"
+            onClick={() => collapse.toggle(collapseKey)}
+            aria-expanded={!collapsed}
+            title={collapsed ? "펼치기" : "접기"}
+            className="flex min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left hover:text-accent"
+          >
+            <ChevronDown
+              size={15}
+              aria-hidden="true"
+              className={`shrink-0 text-muted transition-transform ${collapsed ? "-rotate-90" : ""}`}
+            />
+            <span className="truncate">{group.name}</span>
+            <span className="ml-0.5 text-sm font-normal text-muted">{group.items.length}</span>
+          </button>
         </h3>
         )}
         {group.categoryId && !isRenaming ? (
           <div className="flex shrink-0 items-center">
-            {/* 분류 이름 변경·삭제: PC에서는 제목 줄에 마우스를 올릴 때만 */}
-            <span className="flex items-center sm:opacity-0 sm:group-focus-within/header:opacity-100 sm:group-hover/header:opacity-100">
-              <button
-                type="button"
-                onClick={() => setIsRenaming(true)}
-                aria-label={`${group.name} 분류 이름 변경`}
-                title="분류 이름 변경"
-                className="rounded-md p-1 opacity-60 hover:bg-surface hover:opacity-100"
-              >
-                <Pencil size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteCategory}
-                aria-label={`${group.name} 분류 삭제`}
-                title="분류 삭제"
-                className="rounded-md p-1 text-danger opacity-70 hover:bg-surface hover:opacity-100"
-              >
-                <Trash2 size={14} />
-              </button>
-            </span>
+            {/* 분류 이름 변경·삭제는 ⋯ 메뉴로 (PC에서는 제목 줄에 마우스를 올릴 때만 보인다) */}
+            <ActionMenu
+              label={`${group.name} 분류 메뉴`}
+              items={[
+                { label: "분류 이름 변경", icon: <Pencil size={14} aria-hidden="true" />, onSelect: () => setIsRenaming(true) },
+                {
+                  label: "분류 삭제",
+                  icon: <Trash2 size={14} aria-hidden="true" />,
+                  onSelect: handleDeleteCategory,
+                  danger: true,
+                },
+              ]}
+              className="sm:opacity-0 sm:group-focus-within/header:opacity-100 sm:group-hover/header:opacity-100 sm:data-[open=true]:opacity-100"
+            />
             <button
               type="button"
               onClick={() => {
+                if (collapsed) collapse.toggle(collapseKey);
                 setIsAdding(true);
                 setEditingId(null);
               }}
               aria-label={`${group.name}에 추가`}
               title="항목 추가"
-              className="rounded-md p-1 opacity-60 hover:bg-surface hover:opacity-100"
+              className="rounded-md p-1 text-muted hover:bg-bg hover:text-accent"
             >
-              <Plus size={18} />
+              <Plus size={17} />
             </button>
           </div>
         ) : null}
@@ -700,6 +830,8 @@ function GroupCard({
           {categoryError}
         </p>
       ) : null}
+      {collapsed ? null : (
+      <>
       {group.items.length === 0 && !isAdding ? (
         <p className="px-3 py-3 text-sm text-muted">항목이 없습니다. + 로 추가하세요.</p>
       ) : null}
@@ -710,7 +842,8 @@ function GroupCard({
       ) : null}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-      <ul className="flex flex-col divide-y divide-accent/15">
+      {/* 줄 구분선과 마우스 올림 바탕을 카드 안쪽으로 들여, 둥근 모서리 밖으로 나가지 않게 한다 */}
+      <ul className="flex flex-col divide-y divide-border px-1.5 pb-1">
         {items.map((item) =>
           editingId === item.id ? (
             <li key={item.id}>
@@ -774,6 +907,8 @@ function GroupCard({
           }}
         />
       ) : null}
+      </>
+      )}
     </div>
   );
 }
@@ -952,12 +1087,9 @@ function AddCategoryButton({ source }: { source: Source }) {
 
   if (!isOpen) {
     return (
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="rounded-lg border border-dashed border-border px-2.5 py-1 text-sm text-muted hover:border-accent hover:text-accent"
-      >
-        + 분류 추가
+      <button type="button" onClick={() => setIsOpen(true)} className={SECTION_BUTTON_CLASS}>
+        <Plus size={14} aria-hidden="true" />
+        분류 추가
       </button>
     );
   }
@@ -1069,7 +1201,7 @@ function SiteRow({
   hideMemo?: boolean;
 }) {
   return (
-    <div className="group relative flex flex-col py-[0.55rem] pl-1.5 pr-3 transition-colors duration-150 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-accent before:opacity-0 before:transition-opacity hover:bg-accent/[0.04] hover:before:opacity-100">
+    <div className="group relative flex flex-col rounded-lg py-[0.55rem] pl-1.5 pr-2 transition-colors duration-150 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-accent before:opacity-0 before:transition-opacity hover:bg-accent/[0.04] hover:before:opacity-100">
       {/* 휴대폰: 이름이 잘리지 않게 ID·PW 를 이름 아래 줄로 내린다 */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
         {dragHandle ? (
@@ -1095,32 +1227,15 @@ function SiteRow({
             >
               {item.name}
             </a>
-            {/* 수정·삭제: 이름 바로 옆. PC에서는 마우스를 올릴 때만, 터치 화면에서는 항상 보인다 */}
-            <span className="flex shrink-0 items-center sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-              <PinButton item={item} />
-              {onEdit ? (
-                <button
-                  type="button"
-                  onClick={onEdit}
-                  aria-label={`${item.name} 수정`}
-                  title="수정"
-                  className="rounded p-1 text-muted hover:bg-bg hover:text-foreground"
-                >
-                  <Pencil size={14} />
-                </button>
-              ) : null}
-              {onDelete ? (
-                <button
-                  type="button"
-                  onClick={onDelete}
-                  aria-label={`${item.name} 삭제`}
-                  title="삭제"
-                  className="rounded p-1 text-danger hover:bg-bg"
-                >
-                  <Trash2 size={14} />
-                </button>
-              ) : null}
-            </span>
+            {/* 맨 위 "고정"에도 올라가 있는 항목 표시 (고정 카드 자체에는 붙이지 않는다) */}
+            {item.pinned && !hideMemo ? (
+              <span title="맨 위에 고정됨" className="shrink-0 text-accent">
+                <Pin size={12} aria-hidden="true" />
+                <span className="sr-only">고정됨</span>
+              </span>
+            ) : null}
+            {/* 고정·수정·삭제는 ⋯ 메뉴 하나로 (PC에서는 마우스를 올릴 때만 보인다) */}
+            <RowMenu item={item} onEdit={onEdit} onDelete={onDelete} />
           </div>
           {/* 주소는 최대한 다 보이게: 잘라내지 않고 줄바꿈, 정말 긴 경우만 두 줄에서 끊는다 */}
           <a
@@ -1135,9 +1250,10 @@ function SiteRow({
         </div>
         {item.username || item.password ? (
           <div
+            // 휴대폰: 이름 아래 줄에 ID·PW 를 나란히 (예전에는 각각 한 줄씩 써서 항목 하나가 5줄이었다)
             className={`ml-auto flex max-w-[58%] shrink-0 flex-col text-[0.725rem] max-sm:ml-0 max-sm:!w-full max-sm:max-w-none ${
-              dragHandle ? "max-sm:pl-7" : ""
-            }`}
+              item.username && item.password ? "max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-2" : ""
+            } ${dragHandle ? "max-sm:pl-7" : ""}`}
             // 라벨(1.75rem) + 간격 + 값 글자 수(ch) + 좌우 안쪽 여백
             style={{ width: `calc(1.75rem + 0.25rem + ${credentialChars + 1}ch + 0.75rem)` }}
           >
@@ -1151,11 +1267,7 @@ function SiteRow({
           </div>
         ) : null}
       </div>
-      {item.memo && !hideMemo ? (
-        <p className={`mt-2 whitespace-pre-line break-words border-l-2 border-border pl-2.5 text-[0.725rem] leading-relaxed text-muted ${dragHandle ? "ml-6" : ""}`}>
-          {item.memo}
-        </p>
-      ) : null}
+      {item.memo && !hideMemo ? <Memo text={item.memo} indent={!!dragHandle} /> : null}
     </div>
   );
 }

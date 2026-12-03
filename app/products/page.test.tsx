@@ -44,17 +44,17 @@ describe("ProductsPage", () => {
     expect(screen.queryByText("방수·방습")).not.toBeInTheDocument();
   });
 
-  it("분류 요약 카드 3장 — 벽재 3종, 바닥재 7종, 천장재 2종", () => {
+  it("분류별 비교 링크 3개 — 벽재 3종, 바닥재 7종, 천장재 2종", () => {
     renderPage();
-    expect(screen.getByRole("link", { name: /벽재 3종 등록/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /벽재 3종/ })).toHaveAttribute(
       "href",
       "/products/wall"
     );
-    expect(screen.getByRole("link", { name: /바닥재 7종 등록/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /바닥재 7종/ })).toHaveAttribute(
       "href",
       "/products/floor"
     );
-    expect(screen.getByRole("link", { name: /천장재 2종 등록/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /천장재 2종/ })).toHaveAttribute(
       "href",
       "/products/ceiling"
     );

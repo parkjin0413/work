@@ -23,6 +23,8 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Globe, Plus } from "lucide-react";
+import { SECTION_BUTTON_CLASS, SectionHeader } from "@/components/layout/SectionHeader";
 import { emptyHostingValues, type HostingSite } from "@/lib/hosting/fields";
 import { HostingCard } from "./HostingCard";
 import { HostingForm } from "./HostingForm";
@@ -83,7 +85,7 @@ export function HostingBoard({ sites: initialSites, today }: { sites: HostingSit
   }
 
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="mt-6 flex flex-col gap-8">
       {errorMessage ? (
         <p role="alert" className="text-sm text-danger">
           {errorMessage}
@@ -92,9 +94,11 @@ export function HostingBoard({ sites: initialSites, today }: { sites: HostingSit
 
       {/* 만료 일정 요약 */}
       {expiries.length > 0 ? (
-        <section className="rounded-2xl border border-border bg-surface p-4">
-          <h2 className="text-sm font-semibold text-foreground">만료 일정</h2>
-          <p className="mt-0.5 text-xs text-muted">가까운 순서 · 30일 이내는 주황, 지난 항목은 빨강으로 표시됩니다.</p>
+        <section aria-label="만료 일정" className="rounded-2xl border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h2 className="text-sm font-semibold text-foreground">만료 일정</h2>
+            <p className="text-xs text-muted">가까운 순서 · 30일 이내는 주황, 지난 항목은 빨강</p>
+          </div>
           <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {expiries.map((item) => (
               <li
@@ -118,26 +122,29 @@ export function HostingBoard({ sites: initialSites, today }: { sites: HostingSit
         </section>
       ) : null}
 
+      <section aria-label="홈페이지">
+      <SectionHeader icon={Globe} title="홈페이지" count={sites.length}>
+        {!isCreating ? (
+          <button type="button" onClick={() => setIsCreating(true)} className={SECTION_BUTTON_CLASS}>
+            <Plus size={14} aria-hidden="true" />새 홈페이지
+          </button>
+        ) : null}
+      </SectionHeader>
+
       {isCreating ? (
-        <HostingForm
-          initialValues={emptyHostingValues()}
-          submitLabel="등록"
-          onSubmit={async (values) => {
-            await createHostingSiteAction(values);
-            setIsCreating(false);
-            router.refresh();
-          }}
-          onCancel={() => setIsCreating(false)}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setIsCreating(true)}
-          className="self-start rounded-lg border border-dashed border-border px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-accent"
-        >
-          + 새 홈페이지 추가
-        </button>
-      )}
+        <div className="mb-6">
+          <HostingForm
+            initialValues={emptyHostingValues()}
+            submitLabel="등록"
+            onSubmit={async (values) => {
+              await createHostingSiteAction(values);
+              setIsCreating(false);
+              router.refresh();
+            }}
+            onCancel={() => setIsCreating(false)}
+          />
+        </div>
+      ) : null}
 
       {sites.length === 0 ? (
         <p className="text-sm text-muted">등록된 홈페이지가 없습니다.</p>
@@ -166,6 +173,7 @@ export function HostingBoard({ sites: initialSites, today }: { sites: HostingSit
           </DragOverlay>
         </DndContext>
       )}
+      </section>
     </div>
   );
 }
@@ -178,7 +186,7 @@ function SortableHostingCard({ site, today }: { site: HostingSite; today: string
   const style = { transform: CSS.Transform.toString(transform), transition };
 
   return (
-    <div ref={setNodeRef} style={style} className={isDragging ? "opacity-50" : ""}>
+    <div ref={setNodeRef} style={style} className={`min-w-0 ${isDragging ? "opacity-50" : ""}`}>
       <HostingCard site={site} today={today} dragHandleProps={{ attributes, listeners }} />
     </div>
   );

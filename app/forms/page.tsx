@@ -1,6 +1,9 @@
 export const dynamic = "force-dynamic";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
+import { Plus } from "lucide-react";
+import { PageErrorBox, PageHeader } from "@/components/layout/PageHeader";
 import { withRetry } from "@/lib/supabase/withRetry";
 import { getStampUrl, listExpenseReports, listExpenseStatements, listLeaveRequests } from "@/lib/forms/formsStore";
 import type { ExpenseStatementSummary } from "@/lib/forms/statement";
@@ -9,7 +12,7 @@ import { getKstTodayISO } from "@/lib/tasks/week";
 import { StampCard } from "./StampCard";
 
 const NEW_BUTTON_CLASS =
-  "shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground hover:bg-accent-hover";
+  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-accent/40 px-2.5 py-1 text-sm font-semibold text-accent hover:bg-accent/10";
 const TH_CLASS = "px-4 py-2.5 font-medium";
 const TD_CLASS = "px-4 py-2.5";
 
@@ -17,6 +20,45 @@ const TD_CLASS = "px-4 py-2.5";
 const dot = (iso: string) => iso.replace(/-/g, ".");
 
 const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
+
+/** 문서 종류 카드: 머리(제목·건수·새로 쓰기) + 목록. 설명 문장은 제목에 마우스를 올리면 보인다. */
+function DocCard({
+  title,
+  count,
+  hint,
+  newHref,
+  newLabel,
+  children,
+}: {
+  title: string;
+  count?: string;
+  hint?: string;
+  newHref?: string;
+  newLabel?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="rounded-2xl border border-border bg-surface">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2" title={hint}>
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          {count ? <span className="text-sm text-muted">{count}</span> : null}
+        </div>
+        {newHref && newLabel ? (
+          <Link href={newHref} className={NEW_BUTTON_CLASS}>
+            <Plus size={14} aria-hidden="true" />
+            {newLabel}
+          </Link>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function EmptyRow({ children }: { children: ReactNode }) {
+  return <p className="p-6 text-center text-sm text-muted">{children}</p>;
+}
 
 export default async function FormsPage({
   searchParams,
@@ -35,12 +77,10 @@ export default async function FormsPage({
     console.error("[forms] 목록 조회 실패:", error);
     return (
       <>
-        <h1 className="text-lg font-semibold text-foreground">양식</h1>
-        <div className="mt-6 rounded-2xl border border-border bg-surface p-6">
-          <p className="text-sm text-muted">
-            문서 목록을 불러오지 못했습니다. Supabase 연결 상태와 0022_forms.sql 마이그레이션 실행 여부를 확인해주세요.
-          </p>
-        </div>
+        <PageHeader title="양식" />
+        <PageErrorBox>
+          문서 목록을 불러오지 못했습니다. Supabase 연결 상태와 0022_forms.sql 마이그레이션 실행 여부를 확인해주세요.
+        </PageErrorBox>
       </>
     );
   }
@@ -76,8 +116,7 @@ export default async function FormsPage({
 
   return (
     <>
-      <h1 className="text-lg font-semibold text-foreground">양식</h1>
-      <p className="mt-1 text-sm text-muted">사내 서류를 정해진 양식에 맞춰 작성하고 인쇄합니다.</p>
+      <PageHeader title="양식" description="사내 서류를 정해진 양식에 맞춰 작성하고 인쇄합니다." />
 
       {/* 검색·기간: 주소(?q=&year=&month=)로 걸러서 새로고침·뒤로가기에도 그대로 */}
       <form method="get" role="search" className="mt-4 flex flex-wrap items-center gap-2">
@@ -87,7 +126,7 @@ export default async function FormsPage({
           defaultValue={filter.q}
           placeholder="품의서 제목·문서번호, 휴가 종류"
           aria-label="문서 검색"
-          className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-muted sm:max-w-xs"
+          className="w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-muted sm:w-80"
         />
         <select name="year" defaultValue={filter.year ?? ""} aria-label="연도" className={selectClass}>
           <option value="">전체 연도</option>
@@ -118,93 +157,71 @@ export default async function FormsPage({
         ) : null}
       </form>
 
-      <div className="mt-5 grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <section aria-label="품의서" className="rounded-2xl border border-border bg-surface">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">품의서</h2>
-                <p className="break-keep text-xs text-muted">
-                  지출 내역과 안건을 정리해 결재를 받는 문서 · {countLabel(expenses.length, totalCounts.expenses)}
-                </p>
-              </div>
-              <Link href="/forms/expense/new" className={NEW_BUTTON_CLASS}>
-                + 새 품의서
-              </Link>
-            </div>
-            {expenses.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted">
-                {filtered ? "조건에 맞는 품의서가 없습니다." : "작성한 품의서가 없습니다."}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm sm:min-w-[36rem]">
-                  <thead>
-                    <tr className="border-b border-border text-xs text-muted">
-                      <th className={`${TH_CLASS} hidden sm:table-cell`}>문서번호</th>
-                      <th className={TH_CLASS}>제목</th>
-                      <th className={`${TH_CLASS} hidden sm:table-cell`}>기안일</th>
-                      <th className={`${TH_CLASS} text-right`}>금액</th>
+      {/* 왼쪽: 건수가 가장 많은 품의서 / 오른쪽: 경비내역서·휴가신청서·월별 합계 (PC 한 화면에 모두 보이게) */}
+      <div className="mt-5 grid grid-cols-1 items-start gap-6 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <DocCard
+          title="품의서"
+          count={countLabel(expenses.length, totalCounts.expenses)}
+          hint="지출 내역과 안건을 정리해 결재를 받는 문서"
+          newHref="/forms/expense/new"
+          newLabel="새 품의서"
+        >
+          {expenses.length === 0 ? (
+            <EmptyRow>{filtered ? "조건에 맞는 품의서가 없습니다." : "작성한 품의서가 없습니다."}</EmptyRow>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm sm:min-w-[36rem]">
+                <thead>
+                  <tr className="border-b border-border text-xs text-muted">
+                    <th className={`${TH_CLASS} hidden sm:table-cell`}>문서번호</th>
+                    <th className={TH_CLASS}>제목</th>
+                    <th className={`${TH_CLASS} hidden sm:table-cell`}>기안일</th>
+                    <th className={`${TH_CLASS} text-right`}>금액</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expenses.map((report) => (
+                    <tr key={report.id} className="border-b border-border last:border-0 hover:bg-surface-hover">
+                      <td className={`${TD_CLASS} hidden whitespace-nowrap sm:table-cell`}>
+                        <Link href={`/forms/expense/${report.id}`} className="font-medium text-accent hover:underline">
+                          {report.docNumber}
+                        </Link>
+                      </td>
+                      <td className={TD_CLASS}>
+                        <Link href={`/forms/expense/${report.id}`} className="break-keep text-foreground hover:underline">
+                          {report.title}
+                        </Link>
+                        {/* 휴대폰에서는 문서번호·기안일 칸을 숨기고 제목 아래에 작게 */}
+                        <p className="mt-0.5 text-xs text-muted sm:hidden">
+                          {report.docNumber} · {dot(report.draftedAt)}
+                        </p>
+                      </td>
+                      <td className={`${TD_CLASS} hidden whitespace-nowrap text-muted sm:table-cell`}>
+                        {dot(report.draftedAt)}
+                      </td>
+                      <td className={`${TD_CLASS} whitespace-nowrap text-right text-foreground`}>
+                        {report.totalAmount.toLocaleString("ko-KR")}원
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {expenses.map((report) => (
-                      <tr key={report.id} className="border-b border-border last:border-0 hover:bg-surface-hover">
-                        <td className={`${TD_CLASS} hidden whitespace-nowrap sm:table-cell`}>
-                          <Link
-                            href={`/forms/expense/${report.id}`}
-                            className="font-medium text-accent hover:underline"
-                          >
-                            {report.docNumber}
-                          </Link>
-                        </td>
-                        <td className={TD_CLASS}>
-                          <Link
-                            href={`/forms/expense/${report.id}`}
-                            className="break-keep text-foreground hover:underline"
-                          >
-                            {report.title}
-                          </Link>
-                          {/* 휴대폰에서는 문서번호·기안일 칸을 숨기고 제목 아래에 작게 */}
-                          <p className="mt-0.5 text-xs text-muted sm:hidden">
-                            {report.docNumber} · {dot(report.draftedAt)}
-                          </p>
-                        </td>
-                        <td className={`${TD_CLASS} hidden whitespace-nowrap text-muted sm:table-cell`}>
-                          {dot(report.draftedAt)}
-                        </td>
-                        <td className={`${TD_CLASS} whitespace-nowrap text-right text-foreground`}>
-                          {report.totalAmount.toLocaleString("ko-KR")}원
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <section aria-label="경비내역서" className="rounded-2xl border border-border bg-surface">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">경비내역서</h2>
-                <p className="break-keep text-xs text-muted">
-                  식대·주차비·자차(110%) 등 경비를 정리해 결재를 받는 문서
-                  {statements ? ` · ${countLabel(statements.length, totalCounts.statements)}` : ""}
-                </p>
-              </div>
-              <Link href="/forms/statement/new" className={NEW_BUTTON_CLASS}>
-                + 새 경비내역서
-              </Link>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          )}
+        </DocCard>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <DocCard
+            title="경비내역서"
+            count={statements ? countLabel(statements.length, totalCounts.statements) : undefined}
+            hint="식대·주차비·자차(110%) 등 경비를 정리해 결재를 받는 문서"
+            newHref="/forms/statement/new"
+            newLabel="새 경비내역서"
+          >
             {statements === null ? (
-              <p className="p-6 text-center text-sm text-muted">
-                경비내역서 목록을 불러오지 못했습니다. 0023_expense_statements.sql 실행 여부를 확인해주세요.
-              </p>
+              <EmptyRow>경비내역서 목록을 불러오지 못했습니다. 0023_expense_statements.sql 실행 여부를 확인해주세요.</EmptyRow>
             ) : statements.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted">
-                {filtered ? "조건에 맞는 경비내역서가 없습니다." : "작성한 경비내역서가 없습니다."}
-              </p>
+              <EmptyRow>{filtered ? "조건에 맞는 경비내역서가 없습니다." : "작성한 경비내역서가 없습니다."}</EmptyRow>
             ) : (
               <table className="w-full text-left text-sm">
                 <thead>
@@ -218,10 +235,7 @@ export default async function FormsPage({
                   {statements.map((statement) => (
                     <tr key={statement.id} className="border-b border-border last:border-0 hover:bg-surface-hover">
                       <td className={TD_CLASS}>
-                        <Link
-                          href={`/forms/statement/${statement.id}`}
-                          className="font-medium text-accent hover:underline"
-                        >
+                        <Link href={`/forms/statement/${statement.id}`} className="font-medium text-accent hover:underline">
                           {statement.firstDate && statement.lastDate
                             ? statement.firstDate === statement.lastDate
                               ? dot(statement.firstDate)
@@ -243,26 +257,17 @@ export default async function FormsPage({
                 </tbody>
               </table>
             )}
-          </section>
-        </div>
+          </DocCard>
 
-        <div className="flex flex-col gap-6">
-          <section aria-label="휴가신청서" className="rounded-2xl border border-border bg-surface">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">휴가신청서</h2>
-                <p className="break-keep text-xs text-muted">
-                  휴가기간과 사유를 정리해 결재를 받는 문서 · {countLabel(leaves.length, totalCounts.leaves)}
-                </p>
-              </div>
-              <Link href="/forms/leave/new" className={NEW_BUTTON_CLASS}>
-                + 새 휴가신청서
-              </Link>
-            </div>
+          <DocCard
+            title="휴가신청서"
+            count={countLabel(leaves.length, totalCounts.leaves)}
+            hint="휴가기간과 사유를 정리해 결재를 받는 문서"
+            newHref="/forms/leave/new"
+            newLabel="새 휴가신청서"
+          >
             {leaves.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted">
-                {filtered ? "조건에 맞는 휴가신청서가 없습니다." : "작성한 휴가신청서가 없습니다."}
-              </p>
+              <EmptyRow>{filtered ? "조건에 맞는 휴가신청서가 없습니다." : "작성한 휴가신청서가 없습니다."}</EmptyRow>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -291,17 +296,15 @@ export default async function FormsPage({
                 </table>
               </div>
             )}
-          </section>
+          </DocCard>
 
-          <section aria-label="월별 합계" className="rounded-2xl border border-border bg-surface">
-            <div className="border-b border-border px-4 py-3">
-              <h2 className="text-base font-semibold text-foreground">월별 합계</h2>
-              <p className="break-keep text-xs text-muted">
-                {filter.year ? `${filter.year}년` : "최근 6개월"} · 품의서는 기안일, 경비내역서는 내역 기간 기준
-              </p>
-            </div>
+          <DocCard
+            title="월별 합계"
+            count={filter.year ? `${filter.year}년` : "최근 6개월"}
+            hint="품의서는 기안일, 경비내역서는 내역 기간 기준"
+          >
             {monthly.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted">합계를 낼 문서가 없습니다.</p>
+              <EmptyRow>합계를 낼 문서가 없습니다.</EmptyRow>
             ) : (
               <table className="w-full text-left text-sm">
                 <thead>
@@ -324,9 +327,7 @@ export default async function FormsPage({
                       </td>
                       <td className={`${TD_CLASS} whitespace-nowrap text-right text-foreground`}>
                         {row.expenseCount ? won(row.expense) : "-"}
-                        {row.expenseCount > 1 ? (
-                          <span className="block text-xs text-muted">{row.expenseCount}건</span>
-                        ) : null}
+                        {row.expenseCount > 1 ? <span className="block text-xs text-muted">{row.expenseCount}건</span> : null}
                       </td>
                       <td className={`${TD_CLASS} whitespace-nowrap text-right text-foreground`}>
                         {row.statementCount ? won(row.statement) : "-"}
@@ -339,7 +340,7 @@ export default async function FormsPage({
                 </tbody>
               </table>
             )}
-          </section>
+          </DocCard>
 
           <StampCard stampUrl={stampUrl} />
         </div>

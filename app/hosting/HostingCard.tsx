@@ -94,7 +94,7 @@ export function HostingCard({
   const expiries = siteExpiries(site, today);
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+    <div className="group/card flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:p-5">
       {/* 헤더 */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2">
@@ -124,7 +124,8 @@ export function HostingCard({
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        {/* 수정·삭제: PC에서는 카드에 마우스를 올릴 때만 */}
+        <div className="flex shrink-0 items-center gap-1 sm:opacity-0 sm:group-focus-within/card:opacity-100 sm:group-hover/card:opacity-100">
           <button
             type="button"
             onClick={() => setIsEditing(true)}
@@ -168,20 +169,17 @@ export function HostingCard({
         ))}
       </div>
 
-      {/* 섹션별 상세 */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* 섹션별 상세: 상자 속 상자 대신 소제목 + 얇은 선 */}
+      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
         {HOSTING_SECTIONS.filter((section) => section.title !== "기본 정보").map((section) => {
           const filled = section.fields.filter((field) => values[field.key]);
           if (filled.length === 0) return null;
           const wide = section.title === "메모";
 
           return (
-            <section
-              key={section.title}
-              className={`rounded-xl border border-border bg-bg p-3 ${wide ? "sm:col-span-2" : ""}`}
-            >
-              <h3 className="mb-1.5 text-xs font-semibold text-accent">{section.title}</h3>
-              <dl className="flex flex-col gap-1">
+            <section key={section.title} className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
+              <h3 className="mb-1 border-b border-border pb-1 text-xs font-semibold text-accent">{section.title}</h3>
+              <dl className="flex flex-col">
                 {filled.map((field) => (
                   <FieldRow
                     key={field.key}
@@ -228,19 +226,25 @@ function FieldRow({
   if (isPassword && !isRevealed) display = "••••••••";
   if (field.type === "ssl") display = SSL_LABELS[value] ?? value;
 
+  const isUrl = field.type === "url";
+
+  // 라벨 칸 폭을 고정하고 값은 라벨 바로 옆에 붙인다 (예전에는 양 끝으로 벌어져 넓은 카드에서 짝을 찾기 어려웠다).
+  // 주소는 중간에서 꺾지 않고 한 줄로 두고, 넘치면 말줄임 (누르면 전체가 복사된다).
   return (
-    <div className="flex items-start justify-between gap-2 text-sm">
-      <dt className="mt-0.5 shrink-0 text-xs text-muted">{field.label}</dt>
-      <dd className="flex min-w-0 items-center justify-end gap-1">
-        {isCopied ? <span className="shrink-0 text-xs text-accent">복사됨</span> : null}
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-2 py-[0.2rem] text-sm">
+      <dt className="mt-0.5 text-xs text-muted">{field.label}</dt>
+      <dd className="flex min-w-0 items-center gap-1">
         <button
           type="button"
           onClick={onCopy}
-          title="클릭하여 복사"
-          className="min-w-0 whitespace-pre-line break-all rounded px-1 text-right font-medium text-foreground hover:bg-surface-hover"
+          title={isUrl ? `${value} (클릭하여 복사)` : "클릭하여 복사"}
+          className={`min-w-0 rounded px-1 text-left font-medium text-foreground hover:bg-surface-hover ${
+            isUrl ? "truncate" : "whitespace-pre-line break-keep [overflow-wrap:anywhere]"
+          }`}
         >
           {display}
         </button>
+        {isCopied ? <span className="shrink-0 text-xs text-accent">복사됨</span> : null}
         {isPassword ? (
           <button
             type="button"
@@ -251,7 +255,7 @@ function FieldRow({
             {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
         ) : null}
-        {field.type === "url" ? (
+        {isUrl ? (
           <a
             href={toHref(value)}
             target="_blank"

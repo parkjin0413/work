@@ -22,9 +22,10 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Search } from "lucide-react";
+import { Search, Users } from "lucide-react";
 import type { DepartmentWithEmployees, EmployeeSummary } from "@/lib/employees/employeesStore";
 import type { Partner } from "@/lib/partners/partnersStore";
+import { SectionHeader } from "@/components/layout/SectionHeader";
 import { DepartmentRowActions } from "./DepartmentRowActions";
 import { CreateDepartmentForm } from "./CreateDepartmentForm";
 import { CreateEmployeeForm } from "./CreateEmployeeForm";
@@ -43,11 +44,12 @@ const COLUMN_CHOICES = [8, 6, 5, 4, 3, 2, 1];
 const MIN_CARD_WIDTH = 280;
 const CARD_GAP = 8;
 
-function useColumnCount(ref: RefObject<HTMLElement>): number {
+function useColumnCount(ref: RefObject<HTMLElement>, active: boolean): number {
   const [columns, setColumns] = useState(4);
   useEffect(() => {
+    // 부서별 관리 화면일 때만 칸이 있다. 한눈보기에서 전환하면 그때 재기 시작한다.
     const element = ref.current;
-    if (!element) return;
+    if (!active || !element) return;
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
       // 큰 모니터에서 기준 글씨가 커지면(app/globals.css 의 html font-size) 카드 최소 폭도 같은 비율로 키운다.
@@ -58,7 +60,7 @@ function useColumnCount(ref: RefObject<HTMLElement>): number {
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, active]);
   return columns;
 }
 
@@ -114,7 +116,8 @@ export function EmployeesBoard({
 }) {
   const [departments, setDepartments] = useState(initialDepartments);
   const [query, setQuery] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("grouped");
+  // 평소에는 촘촘한 한눈보기, 추가·수정·순서 바꾸기는 "부서별 관리"에서
+  const [viewMode, setViewMode] = useState<ViewMode>("flat");
   const [activeLabel, setActiveLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -172,7 +175,8 @@ export function EmployeesBoard({
 
   const isSearching = query.trim().length > 0;
   const gridRef = useRef<HTMLDivElement>(null);
-  const columns = useColumnCount(gridRef);
+  const columns = useColumnCount(gridRef, viewMode === "grouped");
+  const totalCount = departments.reduce((sum, department) => sum + department.employees.length, 0);
 
   const flatGroups = departments
     .map((department) => ({
@@ -184,43 +188,51 @@ export function EmployeesBoard({
   const flatTotalCount = flatGroups.reduce((sum, group) => sum + group.employees.length, 0);
 
   return (
-    <div className="mt-6 flex flex-col gap-8">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="이름, 소속, 부서, 직급 검색"
-            aria-label="직원 검색"
-            className="rounded-lg border border-border bg-surface py-1.5 pl-8 pr-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent"
-          />
-        </div>
+    <div className="flex flex-col gap-6">
+      <div>
+        <SectionHeader icon={Users} title="직원명단" count={isSearching ? `${flatTotalCount}/${totalCount}명` : `${totalCount}명`}>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="이름, 소속, 부서, 직급 검색"
+              aria-label="직원 검색"
+              className="w-56 rounded-lg border border-border bg-surface py-1 pl-8 pr-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+          </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-surface p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode("grouped")}
-            aria-pressed={viewMode === "grouped"}
-            className={`rounded-md px-3 py-1 text-sm font-medium ${
-              viewMode === "grouped" ? "bg-accent text-accent-foreground" : "text-muted hover:text-foreground"
-            }`}
-          >
-            부서별 관리
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("flat")}
-            aria-pressed={viewMode === "flat"}
-            className={`rounded-md px-3 py-1 text-sm font-medium ${
-              viewMode === "flat" ? "bg-accent text-accent-foreground" : "text-muted hover:text-foreground"
-            }`}
-          >
-            전직원 한눈보기
-          </button>
-        </div>
+          <div className="flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode("flat")}
+              aria-pressed={viewMode === "flat"}
+              className={`rounded-md px-2.5 py-0.5 text-sm font-medium ${
+                viewMode === "flat" ? "bg-foreground text-surface" : "text-muted hover:text-foreground"
+              }`}
+            >
+              한눈보기
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("grouped")}
+              aria-pressed={viewMode === "grouped"}
+              className={`rounded-md px-2.5 py-0.5 text-sm font-medium ${
+                viewMode === "grouped" ? "bg-foreground text-surface" : "text-muted hover:text-foreground"
+              }`}
+            >
+              부서별 관리
+            </button>
+          </div>
+        </SectionHeader>
 
-        <CreateDepartmentForm />
+        {/* 부서 추가는 관리 화면에서만 */}
+        {viewMode === "grouped" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <CreateDepartmentForm />
+            <span className="text-xs text-muted">직원 추가·수정·끌어서 순서 바꾸기도 이 화면에서 합니다.</span>
+          </div>
+        ) : null}
       </div>
 
       {errorMessage ? (
@@ -229,12 +241,7 @@ export function EmployeesBoard({
         </p>
       ) : null}
 
-      {viewMode === "flat" ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted">전체 {flatTotalCount}명</p>
-          <EmployeesTable groups={flatGroups} />
-        </div>
-      ) : null}
+      {viewMode === "flat" ? <EmployeesTable groups={flatGroups} /> : null}
 
       {viewMode === "grouped" ? (
         <div ref={gridRef} className="grid gap-x-6 gap-y-8" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>

@@ -32,7 +32,8 @@ function useColumnCount(): number {
     function update() {
       if (window.innerWidth < 640) setColumnCount(1);
       else if (window.innerWidth < 1024) setColumnCount(2);
-      else setColumnCount(3);
+      else if (window.innerWidth < 1536) setColumnCount(3);
+      else setColumnCount(4);
     }
     update();
     window.addEventListener("resize", update);

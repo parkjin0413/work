@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
-import { Sidebar } from "@/components/layout/Sidebar";
+import { PageErrorBox, PageHeader } from "@/components/layout/PageHeader";
+import { PageShell } from "@/components/layout/PageShell";
 import { withRetry } from "@/lib/supabase/withRetry";
 import { getKstTodayISO } from "@/lib/tasks/week";
 import { listWorkItemsInRange } from "@/lib/tasks/workItems";
@@ -80,18 +81,12 @@ export default async function CalendarPage({
   } catch (error) {
     console.error("[calendar] listSchedulesInRange 실패:", error);
     return (
-      <div className="flex min-h-screen flex-col bg-bg">
-        <Sidebar />
-        <main className="min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6">
-          <h1 className="text-lg font-semibold text-foreground">일정</h1>
-          <div className="mt-6 rounded-2xl border border-border bg-surface p-6">
-            <p className="text-sm text-muted">
-              일정을 불러오지 못했습니다. Supabase 연결 상태와 0013_schedules.sql 마이그레이션 실행 여부를
-              확인해주세요.
-            </p>
-          </div>
-        </main>
-      </div>
+      <PageShell>
+        <PageHeader title="일정" />
+        <PageErrorBox>
+          일정을 불러오지 못했습니다. Supabase 연결 상태와 0013_schedules.sql 마이그레이션 실행 여부를 확인해주세요.
+        </PageErrorBox>
+      </PageShell>
     );
   }
 
@@ -108,28 +103,24 @@ export default async function CalendarPage({
     : [];
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg">
-      <Sidebar />
-      <main className="min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6">
-        <h1 className="text-lg font-semibold text-foreground">일정</h1>
-        <p className="mt-1 text-sm text-muted">
-          날짜를 누르면 그날 일정과 업무를 보고 일정을 추가할 수 있습니다. 일정은 끌어서 다른 날로 옮길 수 있고, 호스팅·도메인
-          계약일, 직원 생일, 결재 문서(품의서·경비내역서)는 자동으로 표시됩니다.
-        </p>
+    <PageShell>
+      <PageHeader
+        title="일정"
+        description="날짜를 누르면 그날 일정과 업무를 보고 일정을 추가할 수 있습니다. 일정은 끌어서 다른 날로 옮길 수 있고, 호스팅·도메인 계약일, 직원 생일, 결재 문서(품의서·경비내역서)는 자동으로 표시됩니다."
+      />
 
-        <CalendarBoard
-          key={ym}
-          ym={ym}
-          today={today}
-          initialDate={selectedDate}
-          schedules={schedules}
-          overlays={[...leaveOverlays, ...hostingOverlays, ...birthdayOverlays, ...documentOverlays]}
-          leaveSummary={leaveSummary}
-          teamMembers={teamMembers}
-          workItems={workItems}
-          holidays={getMonthHolidays(ym)}
-        />
-      </main>
-    </div>
+      <CalendarBoard
+        key={ym}
+        ym={ym}
+        today={today}
+        initialDate={selectedDate}
+        schedules={schedules}
+        overlays={[...leaveOverlays, ...hostingOverlays, ...birthdayOverlays, ...documentOverlays]}
+        leaveSummary={leaveSummary}
+        teamMembers={teamMembers}
+        workItems={workItems}
+        holidays={getMonthHolidays(ym)}
+      />
+    </PageShell>
   );
 }

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Pencil, Plus, Trash2, Truck } from "lucide-react";
 import type { CompanyVehicle } from "@/lib/vehicles/vehiclesStore";
+import { SECTION_BUTTON_CLASS, SectionHeader } from "@/components/layout/SectionHeader";
 import { createVehicleAction, deleteVehicleAction, updateVehicleAction } from "./actions";
 
 const INPUT_CLASS =
@@ -39,13 +40,8 @@ export function VehiclesCard({ vehicles }: { vehicles: CompanyVehicle[] }) {
   }
 
   return (
-    <section aria-label="회사 차량" className="flex flex-col rounded-2xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-base font-semibold text-foreground">
-          <Truck size={17} className="text-muted" />
-          회사 차량
-          <span className="text-sm font-normal text-muted">{vehicles.length}</span>
-        </h2>
+    <section aria-label="회사 차량" className="min-w-0">
+      <SectionHeader icon={Truck} title="회사 차량" count={vehicles.length}>
         {!isAdding ? (
           <button
             type="button"
@@ -55,14 +51,16 @@ export function VehiclesCard({ vehicles }: { vehicles: CompanyVehicle[] }) {
             }}
             aria-label="회사 차량 추가"
             title="차량 추가"
-            className="rounded-md p-1 text-muted hover:bg-surface-hover hover:text-accent"
+            className={SECTION_BUTTON_CLASS}
           >
-            <Plus size={18} />
+            <Plus size={14} aria-hidden="true" />
+            추가
           </button>
         ) : null}
-      </div>
+      </SectionHeader>
 
-      <ul className="mt-2 flex flex-col divide-y divide-border">
+      <div className="flex flex-col rounded-2xl border border-border bg-surface px-4 py-1.5">
+      <ul className="flex flex-col divide-y divide-border">
         {vehicles.map((vehicle) =>
           editingId === vehicle.id ? (
             <li key={vehicle.id} className="py-2">
@@ -147,6 +145,7 @@ export function VehiclesCard({ vehicles }: { vehicles: CompanyVehicle[] }) {
           {error}
         </p>
       ) : null}
+      </div>
     </section>
   );
 }

@@ -1,7 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import { FolderKanban } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageShell } from "@/components/layout/PageShell";
 import { withRetry } from "@/lib/supabase/withRetry";
 import { getYearHolidays } from "@/lib/schedule/holidays";
 import { listSchedulesInRange, type Schedule } from "@/lib/schedule/scheduleStore";
@@ -9,11 +10,9 @@ import { listProjects } from "@/lib/tasks/projects";
 import { addDaysISO, getKstTodayISO, getMondayOfISO, isValidMondayISO } from "@/lib/tasks/week";
 import { listOverduePlanned, listWorkItemsInRange } from "@/lib/tasks/workItems";
 import { ProjectBoard } from "./ProjectBoard";
-import { SectionHeader } from "./SectionHeader";
+import { SectionHeader } from "@/components/layout/SectionHeader";
 import { WeekPlanner } from "./WeekPlanner";
 import { WorkSearch } from "./WorkSearch";
-
-const MAIN_CLASS = "min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6";
 
 /** 두 주(이번 주 + 다음 주)에 걸친 공휴일. 연말에는 두 해를 합친다. */
 function holidaysBetween(first: string, last: string): Record<string, string[]> {
@@ -60,46 +59,40 @@ export default async function TasksPage({ searchParams }: { searchParams: { week
   const schedules: Schedule[] = schedulesResult.status === "fulfilled" ? schedulesResult.value : [];
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg">
-      <Sidebar />
-      <main className={MAIN_CLASS}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-lg font-semibold text-foreground">업무</h1>
-          <WorkSearch todayISO={todayISO} />
-        </div>
+    <PageShell>
+      <PageHeader title="업무" actions={<WorkSearch todayISO={todayISO} />} />
 
-        <div className="mt-6 space-y-10">
-          {itemsResult.status === "fulfilled" ? (
-            <WeekPlanner
-              weekStart={weekStart}
-              currentWeekStart={currentWeekStart}
-              todayISO={todayISO}
-              items={itemsResult.value}
-              overdue={overdueResult.status === "fulfilled" ? overdueResult.value : []}
-              schedules={schedules}
-              holidays={holidaysBetween(weekStart, rangeEnd)}
-              projects={projectOptions}
-              undatedCount={
-                projectListResult.status === "fulfilled"
-                  ? projectListResult.value.filter((p) => !p.isCompleted).reduce((sum, p) => sum + p.steps.length, 0)
-                  : 0
-              }
-            />
-          ) : (
-            <ErrorBox message="주간 업무를 불러오지 못했습니다. Supabase에서 0020_work_items 마이그레이션을 실행했는지 확인해주세요." />
-          )}
+      <div className="mt-6 space-y-10">
+        {itemsResult.status === "fulfilled" ? (
+          <WeekPlanner
+            weekStart={weekStart}
+            currentWeekStart={currentWeekStart}
+            todayISO={todayISO}
+            items={itemsResult.value}
+            overdue={overdueResult.status === "fulfilled" ? overdueResult.value : []}
+            schedules={schedules}
+            holidays={holidaysBetween(weekStart, rangeEnd)}
+            projects={projectOptions}
+            undatedCount={
+              projectListResult.status === "fulfilled"
+                ? projectListResult.value.filter((p) => !p.isCompleted).reduce((sum, p) => sum + p.steps.length, 0)
+                : 0
+            }
+          />
+        ) : (
+          <ErrorBox message="주간 업무를 불러오지 못했습니다. Supabase에서 0020_work_items 마이그레이션을 실행했는지 확인해주세요." />
+        )}
 
-          {projectListResult.status === "fulfilled" ? (
-            <ProjectBoard projects={projectListResult.value} todayISO={todayISO} />
-          ) : (
-            <section>
-              <SectionHeader icon={FolderKanban} title="프로젝트" />
-              <ErrorBox message="프로젝트 목록을 불러오지 못했습니다. Supabase에서 0021_project_steps 마이그레이션을 실행했는지 확인해주세요." />
-            </section>
-          )}
-        </div>
-      </main>
-    </div>
+        {projectListResult.status === "fulfilled" ? (
+          <ProjectBoard projects={projectListResult.value} todayISO={todayISO} />
+        ) : (
+          <section>
+            <SectionHeader icon={FolderKanban} title="프로젝트" />
+            <ErrorBox message="프로젝트 목록을 불러오지 못했습니다. Supabase에서 0021_project_steps 마이그레이션을 실행했는지 확인해주세요." />
+          </section>
+        )}
+      </div>
+    </PageShell>
   );
 }
 

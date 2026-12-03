@@ -44,7 +44,7 @@ import { planDrop } from "@/lib/tasks/reorder";
 import { buildWeeklyReport, spreadAcrossWeek, toExcelText } from "@/lib/tasks/weeklyReport";
 import { compareWorkItems, type ProjectOption, type WorkItem, type WorkItemStatus } from "@/lib/tasks/workItems";
 import { isPlainShortcut } from "@/lib/ui/keyboard";
-import { SectionHeader } from "./SectionHeader";
+import { SectionHeader } from "@/components/layout/SectionHeader";
 import {
   createWorkItemAction,
   createWorkItemsAction,

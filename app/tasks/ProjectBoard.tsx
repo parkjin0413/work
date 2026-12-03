@@ -17,7 +17,7 @@ import { CalendarPlus, Check, ChevronDown, FolderKanban, Pencil, Trash2, Undo2 }
 import type { Project, ProjectKind, ProjectStep } from "@/lib/tasks/projects";
 import { addDaysISO, formatShortDateWeekday, getMondayOfISO, getWeekdayIndex, WEEKDAY_LABELS } from "@/lib/tasks/week";
 import { splitPastedLines } from "@/lib/tasks/pasteLines";
-import { SectionHeader } from "./SectionHeader";
+import { SectionHeader } from "@/components/layout/SectionHeader";
 import {
   addProjectStepAction,
   addProjectStepsAction,
@@ -159,20 +159,23 @@ export function ProjectBoard({ projects: serverProjects, todayISO }: { projects:
           {error}
         </p>
       ) : null}
-      <UndatedSteps
-        projects={active}
-        todayISO={todayISO}
-        onOpen={selectProject}
-        onSchedule={scheduleUndated}
-        onComplete={completeUndated}
-      />
+      {/* 일정 화면처럼 왼쪽 패널(날짜 미정 + 프로젝트 목록) / 오른쪽 상세 */}
       <div className="grid gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
-        <ProjectList
-          projects={projects}
-          selectedId={selected?.id ?? null}
-          onSelect={selectProject}
-          onCreate={createProject}
-        />
+        <div className="flex min-w-0 flex-col gap-4 self-start">
+          <UndatedSteps
+            projects={active}
+            todayISO={todayISO}
+            onOpen={selectProject}
+            onSchedule={scheduleUndated}
+            onComplete={completeUndated}
+          />
+          <ProjectList
+            projects={projects}
+            selectedId={selected?.id ?? null}
+            onSelect={selectProject}
+            onCreate={createProject}
+          />
+        </div>
         <div ref={detailRef} className="min-w-0 scroll-mt-20">
           {selected ? (
             <ProjectDetail
@@ -218,7 +221,7 @@ function ProjectList({
   const completed = projects.filter((p) => p.isCompleted);
 
   return (
-    <div className="flex flex-col self-start rounded-2xl border border-border bg-surface p-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+    <div className="flex flex-col rounded-2xl border border-border bg-surface p-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
       <ListGroup title="진행 중" count={running.length}>
         {running.map((p) => (
           <ProjectRow key={p.id} project={p} isSelected={p.id === selectedId} onSelect={onSelect} />
@@ -1000,7 +1003,7 @@ function DatePickerPanel({
 }
 
 /**
- * 날짜 미정: 진행 중인 프로젝트·상시 업무의 "남은 단계"를 프로젝트별 카드로 모아 둔다.
+ * 날짜 미정: 진행 중인 프로젝트·상시 업무의 "남은 단계"를 프로젝트별로 묶어 왼쪽 패널 카드 하나에 모아 둔다.
  * 언젠가 할 일 중에서 골라 날짜를 정하면 주간 업무에 계획으로 들어간다.
  */
 function UndatedSteps({
@@ -1022,18 +1025,20 @@ function UndatedSteps({
   if (withSteps.length === 0) return null;
 
   return (
-    <section id="undated-steps" aria-label="날짜 미정" className="mb-5 scroll-mt-20">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <h3 className="text-ui-title font-semibold text-foreground">날짜 미정</h3>
+    <section
+      id="undated-steps"
+      aria-label="날짜 미정"
+      className="scroll-mt-20 rounded-2xl border border-border bg-surface p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
+    >
+      <div className="flex items-baseline gap-1.5 px-1">
+        <h3 className="text-ui-head font-semibold text-foreground">날짜 미정</h3>
         <span className="text-ui-meta text-muted">{total}건</span>
-        <span className="text-ui-meta text-muted">
-          · 언젠가 할 일 — 골라서 날짜를 정하면 주간 업무에 계획으로 들어갑니다
-        </span>
       </div>
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-7">
+      <p className="mt-0.5 px-1 text-ui-meta text-muted">언젠가 할 일 — 날짜를 정하면 주간 업무 계획으로 들어갑니다</p>
+      <div className="mt-1.5 flex flex-col divide-y divide-border">
         {withSteps.map((project) => (
-          <div key={project.id} className="min-w-0 rounded-xl border border-border bg-surface p-2.5">
-            <div className="mb-1.5 flex items-baseline gap-1.5">
+          <div key={project.id} className="min-w-0 px-1 py-2 first:pt-1.5 last:pb-0.5">
+            <div className="mb-1 flex items-baseline gap-1.5">
               <button
                 type="button"
                 onClick={() => onOpen(project.id)}

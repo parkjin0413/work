@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
-import { Sidebar } from "@/components/layout/Sidebar";
+import { PageErrorBox, PageHeader } from "@/components/layout/PageHeader";
+import { PageShell } from "@/components/layout/PageShell";
 import { withRetry } from "@/lib/supabase/withRetry";
 import { listCategoriesWithAccounts } from "@/lib/accounts/accountsStore";
 import { listCategoriesWithFavorites } from "@/lib/favorites/favoritesStore";
@@ -20,13 +21,10 @@ export default async function SitesPage() {
   } catch (error) {
     console.error("[sites] 조회 실패:", error);
     return (
-      <div className="flex min-h-screen flex-col bg-bg">
-        <Sidebar />
-        <main className="min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6">
-          <h1 className="text-lg font-semibold text-foreground">어카운트</h1>
-          <p className="mt-6 text-sm text-muted">계정관리·즐겨찾기 데이터를 불러오지 못했습니다.</p>
-        </main>
-      </div>
+      <PageShell>
+        <PageHeader title="어카운트" />
+        <PageErrorBox>계정관리·즐겨찾기 데이터를 불러오지 못했습니다.</PageErrorBox>
+      </PageShell>
     );
   }
 
@@ -72,14 +70,10 @@ export default async function SitesPage() {
     ...favorites.map((c) => ({ id: c.id, name: c.name, source: "favorite" as const })),
   ];
 
+  // 제목·검색칸은 검색 상태를 가진 SitesPreview 가 함께 그린다.
   return (
-    <div className="flex min-h-screen flex-col bg-bg">
-      <Sidebar />
-      <main className="min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6">
-        <h1 className="text-lg font-semibold text-foreground">어카운트</h1>
-
-        <SitesPreview items={items} categories={categories} todayISO={getKstTodayISO()} />
-      </main>
-    </div>
+    <PageShell>
+      <SitesPreview items={items} categories={categories} todayISO={getKstTodayISO()} />
+    </PageShell>
   );
 }

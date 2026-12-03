@@ -43,13 +43,19 @@ export function splitIntoColumns(weights: number[], columns: number): number[][]
   return result;
 }
 
+/** 접힌 분류 카드의 높이 (제목 줄만) */
+export const COLLAPSED_GROUP_WEIGHT = 0.95;
+
 /**
  * 카드 대략 높이 (항목 한 줄 = 1). 실제 화면에서 잰 비율: 제목 줄 + 카드 사이 간격 ≈ 0.95줄,
- * 메모 한 줄 ≈ 0.4줄 (메모가 길면 줄 수만큼).
+ * 메모 한 줄 ≈ 0.4줄. 긴 메모는 화면에서 두 줄 + "더보기" 까지만 보이므로 3줄분까지만 센다.
  */
 export function groupWeight(group: SiteGroup): number {
   return (
-    0.95 +
-    group.items.reduce((sum, item) => sum + 1 + (item.memo ? 0.4 * Math.ceil(item.memo.length / 45) : 0), 0)
+    COLLAPSED_GROUP_WEIGHT +
+    group.items.reduce(
+      (sum, item) => sum + 1 + (item.memo ? 0.4 * Math.min(3, Math.ceil(item.memo.length / 45)) : 0),
+      0,
+    )
   );
 }

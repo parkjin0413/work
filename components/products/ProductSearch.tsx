@@ -84,7 +84,7 @@ export function ProductSearch({ products }: { products: ProductListItem[] }) {
           조건에 맞는 제품이 없습니다.
         </p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {filtered.map((p) => (
             <li key={`${p.categorySlug}/${p.slug}`}>
               <Link

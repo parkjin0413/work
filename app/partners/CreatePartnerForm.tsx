@@ -4,11 +4,11 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createPartnerAction } from "./actions";
 
-export function CreatePartnerForm() {
+/** 새 거래처 등록 폼. 여는 버튼은 거래처 구역 머리(PartnersBoard)에 있다. */
+export function CreatePartnerForm({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bankbookInputRef = useRef<HTMLInputElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
   const [companyName, setCompanyName] = useState("");
   const [representative, setRepresentative] = useState("");
   const [address, setAddress] = useState("");
@@ -64,7 +64,7 @@ export function CreatePartnerForm() {
       }
       await createPartnerAction(formData);
       resetForm();
-      setIsOpen(false);
+      onClose();
       router.refresh();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "거래처 등록에 실패했습니다.");
@@ -73,22 +73,10 @@ export function CreatePartnerForm() {
     }
   }
 
-  if (!isOpen) {
-    return (
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="self-start rounded-lg border border-dashed border-border px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-accent"
-      >
-        + 새 거래처 추가
-      </button>
-    );
-  }
-
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 md:max-w-md"
+      className="mb-4 flex flex-col gap-3 rounded-2xl border border-accent/40 bg-surface p-4 md:max-w-md"
     >
       <input
         value={companyName}
@@ -191,7 +179,7 @@ export function CreatePartnerForm() {
           type="button"
           onClick={() => {
             resetForm();
-            setIsOpen(false);
+            onClose();
           }}
           className="rounded-lg border border-border px-3 py-1.5 text-sm text-muted"
         >

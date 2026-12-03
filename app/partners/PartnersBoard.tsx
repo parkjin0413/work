@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { Building2, Plus } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
@@ -23,6 +24,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Partner } from "@/lib/partners/partnersStore";
+import { SECTION_BUTTON_CLASS, SectionHeader } from "@/components/layout/SectionHeader";
 import { PartnerCard } from "./PartnerCard";
 import { CreatePartnerForm } from "./CreatePartnerForm";
 import { reorderPartnersAction } from "./actions";
@@ -32,18 +34,12 @@ export type DragHandleProps = {
   listeners: SyntheticListenerMap | undefined;
 };
 
-/** 회사 카드 줄: 큰 화면에서 회사 3장 + 회사 차량 1장이 한 줄(4열)에 들어간다. */
-const CARD_GRID_CLASS = "grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-4";
+/** 거래처 카드: 큰 화면에서 한 줄에 3장 (회사 차량은 오른쪽에 따로 구역을 둔다). */
+const CARD_GRID_CLASS = "grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3";
 
-export function PartnersBoard({
-  partners: initialPartners,
-  trailing,
-}: {
-  partners: Partner[];
-  /** 회사 카드 뒤에 같은 줄로 붙일 카드 (예: 회사 차량) */
-  trailing?: ReactNode;
-}) {
+export function PartnersBoard({ partners: initialPartners }: { partners: Partner[] }) {
   const [partners, setPartners] = useState(initialPartners);
+  const [isAdding, setIsAdding] = useState(false);
   const [activeLabel, setActiveLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -84,20 +80,25 @@ export function PartnersBoard({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <section aria-label="거래처" className="min-w-0">
+      <SectionHeader icon={Building2} title="거래처" count={partners.length}>
+        {!isAdding ? (
+          <button type="button" onClick={() => setIsAdding(true)} className={SECTION_BUTTON_CLASS}>
+            <Plus size={14} aria-hidden="true" />새 거래처
+          </button>
+        ) : null}
+      </SectionHeader>
+
       {errorMessage ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="mb-3 text-sm text-danger">
           {errorMessage}
         </p>
       ) : null}
 
-      <CreatePartnerForm />
+      {isAdding ? <CreatePartnerForm onClose={() => setIsAdding(false)} /> : null}
 
       {partners.length === 0 ? (
-        <div className={CARD_GRID_CLASS}>
-          <p className="text-sm text-muted">등록된 회사가 없습니다.</p>
-          {trailing}
-        </div>
+        <p className="text-sm text-muted">등록된 회사가 없습니다.</p>
       ) : (
         <DndContext
           sensors={sensors}
@@ -111,7 +112,6 @@ export function PartnersBoard({
               {partners.map((partner) => (
                 <SortablePartnerCard key={partner.id} partner={partner} />
               ))}
-              {trailing}
             </div>
           </SortableContext>
 
@@ -124,7 +124,7 @@ export function PartnersBoard({
           </DragOverlay>
         </DndContext>
       )}
-    </div>
+    </section>
   );
 }
 

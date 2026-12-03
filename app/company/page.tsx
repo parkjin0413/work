@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
-import { Sidebar } from "@/components/layout/Sidebar";
+import { PageErrorBox, PageHeader } from "@/components/layout/PageHeader";
+import { PageShell } from "@/components/layout/PageShell";
 import { withRetry } from "@/lib/supabase/withRetry";
 import { listPartners } from "@/lib/partners/partnersStore";
 import { listDepartmentsWithEmployees } from "@/lib/employees/employeesStore";
@@ -23,36 +24,29 @@ export default async function CompanyPage() {
   } catch (error) {
     console.error("[company] 조회 실패:", error);
     return (
-      <div className="flex min-h-screen flex-col bg-bg">
-        <Sidebar />
-        <main className="min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6">
-          <h1 className="text-lg font-semibold text-foreground">회사</h1>
-          <div className="mt-6 rounded-2xl border border-border bg-surface p-6">
-            <p className="text-sm text-muted">
-              회사·직원 정보를 불러오지 못했습니다. Supabase 연결 상태와 0019_company_vehicles.sql 마이그레이션 실행
-              여부를 확인해주세요.
-            </p>
-          </div>
-        </main>
-      </div>
+      <PageShell>
+        <PageHeader title="회사" />
+        <PageErrorBox>
+          회사·직원 정보를 불러오지 못했습니다. Supabase 연결 상태와 0019_company_vehicles.sql 마이그레이션 실행 여부를
+          확인해주세요.
+        </PageErrorBox>
+      </PageShell>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg">
-      <Sidebar />
-      <main className="min-w-0 flex-1 px-4 sm:px-8 lg:px-12 2xl:px-[max(4rem,calc((100%-106.6667rem)/2))] py-6">
-        <h1 className="text-lg font-semibold text-foreground">회사</h1>
+    <PageShell>
+      <PageHeader title="회사" />
 
-        <section aria-label="회사" className="mt-5">
-          <PartnersBoard partners={partners} trailing={<VehiclesCard vehicles={vehicles} />} />
-        </section>
+      {/* 거래처(왼쪽 넓게) · 회사 차량(오른쪽 좁게)을 구역 제목으로 나눠 둔다 */}
+      <div className="mt-6 grid items-start gap-x-6 gap-y-10 2xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+        <PartnersBoard partners={partners} />
+        <VehiclesCard vehicles={vehicles} />
+      </div>
 
-        <section id="employees" aria-label="직원명단" className="mt-10 scroll-mt-20">
-          <h2 className="text-base font-semibold text-foreground">직원명단</h2>
-          <EmployeesBoard departments={departments} partners={partners} />
-        </section>
-      </main>
-    </div>
+      <section id="employees" aria-label="직원명단" className="mt-10 scroll-mt-20">
+        <EmployeesBoard departments={departments} partners={partners} />
+      </section>
+    </PageShell>
   );
 }
